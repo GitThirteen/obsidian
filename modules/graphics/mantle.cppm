@@ -96,10 +96,15 @@ private:
             }
         }
 
+        vk::PhysicalDeviceVulkan11Features vulkan11_features{};
+        vulkan11_features.setShaderDrawParameters(VK_TRUE);
+
         vk::PhysicalDeviceDescriptorIndexingFeatures descriptor_indexing_features{};
         descriptor_indexing_features.setRuntimeDescriptorArray(VK_TRUE);
         descriptor_indexing_features.setDescriptorBindingPartiallyBound(VK_TRUE);
         descriptor_indexing_features.setDescriptorBindingVariableDescriptorCount(VK_TRUE);
+        descriptor_indexing_features.setDescriptorBindingSampledImageUpdateAfterBind(VK_TRUE);
+        descriptor_indexing_features.setPNext(&vulkan11_features);
 
         vk::PhysicalDeviceDynamicRenderingFeatures dynamic_rendering_features{};
         dynamic_rendering_features.setDynamicRendering(VK_TRUE);
@@ -113,7 +118,13 @@ private:
         float queue_priority = 1.0f;
         vk::DeviceQueueCreateInfo queue_info({}, graphics_queue_family, 1, &queue_priority);
 
-        vk::DeviceCreateInfo device_info({}, queue_info, {}, device_extensions, nullptr, &scalar_features);
+        vk::PhysicalDeviceFeatures enabled_features{};
+        if (physical_device->getFeatures().samplerAnisotropy)
+        {
+            enabled_features.setSamplerAnisotropy(VK_TRUE);
+        }
+
+        vk::DeviceCreateInfo device_info({}, queue_info, {}, device_extensions, &enabled_features, &scalar_features);
         device = std::make_unique<vk::raii::Device>(*physical_device, device_info);
 
         graphics_queue = std::make_unique<vk::raii::Queue>(*device, graphics_queue_family, 0);

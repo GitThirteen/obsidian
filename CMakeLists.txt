@@ -30,7 +30,6 @@ project(ObsidianRenderer CXX)
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
-set(CMAKE_CXX_MODULE_STD ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 if(CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" AND CMAKE_CXX_COMPILER_VERSION VERSION_LESS "19.34")
@@ -139,7 +138,11 @@ target_sources(Obsidian
         ${SRC_FILES}
 )
 
-set_target_properties(Obsidian PROPERTIES CXX_SCAN_FOR_MODULES ON)
+set_target_properties(Obsidian PROPERTIES
+    CXX_SCAN_FOR_MODULES ON
+    CXX_MODULE_STD ON
+)
+target_compile_features(Obsidian PUBLIC cxx_std_23)
 
 target_include_directories(Obsidian PRIVATE include)
 
@@ -149,4 +152,13 @@ target_link_libraries(Obsidian PRIVATE
     VulkanMemoryAllocator
     slang
     obn_imgui
+)
+
+add_custom_command(TARGET Obsidian POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    "${CMAKE_SOURCE_DIR}/config.yaml"
+    $<TARGET_FILE_DIR:Obsidian>
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+    "${CMAKE_SOURCE_DIR}/resources"
+    "$<TARGET_FILE_DIR:Obsidian>/resources"
 )

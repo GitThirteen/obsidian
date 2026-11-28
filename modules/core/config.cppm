@@ -6,6 +6,7 @@ export module Obsidian.Core.Config;
 import std;
 import Obsidian.Core.Result;
 import Obsidian.Core.Logger;
+import Obsidian.Core.Types;
 import Obsidian.Utils.Yaml;
 
 EXPORT(obsidian)
@@ -57,6 +58,12 @@ public:
         }
     }
 
+    static auto root() -> const yaml::Node&
+    {
+        fetch_config();
+        return s_root;
+    }
+
 private:
     static yaml::Node s_root;
     static bool s_loaded;
@@ -65,13 +72,13 @@ private:
     {
         if (s_loaded) return;
 
-        if (auto res = yaml::parse_file("config.yaml"); res)
+        if (auto res = yaml::parse_file(RELATIVE_CONFIG_PATH); res)
         {
             s_root = std::move(res.inner.value());
         }
         else
         {
-            log::warn("Failed to load config.yaml! Falling back to empty configuration. Error: {}", res.error());
+            log::warn("Failed to load config! Falling back to empty configuration. Error: {}", res.error());
             s_root = yaml::Node{ yaml::NodeType::Object };
         }
 

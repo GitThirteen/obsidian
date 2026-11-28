@@ -132,6 +132,19 @@ struct alignas(16) Quaternion
         );
     }
 
+    constexpr auto to_matrix3x3() const -> Matrix3x3
+    {
+        const float xx = x * x, yy = y * y, zz = z * z;
+        const float xy = x * y, xz = x * z, yz = y * z;
+        const float wx = w * x, wy = w * y, wz = w * z;
+
+        return Matrix3x3(
+            Vector<float, 3>(1.0f - 2.0f * (yy + zz), 2.0f * (xy + wz),        2.0f * (xz - wy)),
+            Vector<float, 3>(2.0f * (xy - wz),        1.0f - 2.0f * (xx + zz), 2.0f * (yz + wx)),
+            Vector<float, 3>(2.0f * (xz + wy),        2.0f * (yz - wx),        1.0f - 2.0f * (xx + yy))
+        );
+    }
+
     constexpr auto to_matrix4x4() const -> Matrix4x4
     {
         Matrix4x4 res;

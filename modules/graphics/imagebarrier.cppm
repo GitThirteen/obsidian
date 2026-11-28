@@ -10,83 +10,163 @@ export module Obsidian.Graphics.ImageBarrier;
 
 import std;
 
-NAMESPACE(obsidian)
+EXPORT(obsidian)
 
-class ImageBarrierBuilder
+struct ImageBarrierOptions
+{
+    vk::ImageAspectFlags aspect = vk::ImageAspectFlagBits::eColor;
+    uint32_t base_mip = 0;
+    uint32_t mips = 1;
+    uint32_t base_layer = 0;
+    uint32_t layers = 1;
+    uint32_t src_queue = VK_QUEUE_FAMILY_IGNORED;
+    uint32_t dst_queue = VK_QUEUE_FAMILY_IGNORED;
+    vk::DependencyFlags dependency{};
+};
+
+struct ImageBarrierData
+{
+    const vk::raii::CommandBuffer* cmd = nullptr;
+    vk::Image image = nullptr;
+    ImageBarrierOptions options{};
+    vk::ImageLayout old_layout = vk::ImageLayout::eUndefined;
+    vk::ImageLayout new_layout = vk::ImageLayout::eUndefined;
+    vk::AccessFlags src_access{};
+    vk::AccessFlags dst_access{};
+    vk::PipelineStageFlags src_stage = vk::PipelineStageFlagBits::eTopOfPipe;
+    vk::PipelineStageFlags dst_stage = vk::PipelineStageFlagBits::eBottomOfPipe;
+};
+
+class ImageBarrierTo
 {
 public:
-    ImageBarrierBuilder(const vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageAspectFlags aspect, uint32_t mips, uint32_t layers)
-        : m_cmd(cmd), m_image(image) 
+    explicit ImageBarrierTo(ImageBarrierData data) : m_data(data) {}
+
+    auto as(vk::AccessFlags access, vk::PipelineStageFlags stage) && -> ImageBarrierTo
     {
-        m_range = vk::ImageSubresourceRange{aspect, 0, mips, 0, layers};
+        m_data.dst_access = access;
+        m_data.dst_stage = stage;
+        return std::move(*this);
     }
 
-    ImageBarrierBuilder& from(vk::ImageLayout layout)
-    { 
-        m_old_layout = layout;
-        return *this;
-    }
-
-    ImageBarrierBuilder& to(vk::ImageLayout layout)
-    { 
-        m_new_layout = layout;
-        return *this;
-    }
-
-    ImageBarrierBuilder& as(vk::AccessFlags access, vk::PipelineStageFlags stage)
+    auto build() const -> vk::ImageMemoryBarrier
     {
-        if (m_new_layout == vk::ImageLayout::eUndefined)
-        {
-            m_src_access = access;
-            m_src_stage = stage;
-        } 
-        else
-        {
-            m_dst_access = access;
-            m_dst_stage = stage;
-        }
+        const vk::ImageSubresourceRange range{
+            m_data.options.aspect,
+            m_data.options.base_mip,
+            m_data.options.mips,
+            m_data.options.base_layer,
+            m_data.options.layers
+        };
 
-        return *this;
+        vk::ImageMemoryBarrier barrier{};
+        barrier.setSrcAccessMask(m_data.src_access)
+               .setDstAccessMask(m_data.dst_access)
+               .setOldLayout(m_data.old_layout)
+               .setNewLayout(m_data.new_layout)
+               .setSrcQueueFamilyIndex(m_data.options.src_queue)
+               .setDstQueueFamilyIndex(m_data.options.dst_queue)
+               .setImage(m_data.image)
+               .setSubresourceRange(range);
+        return barrier;
     }
 
-    void commit()
-    {
-        vk::ImageMemoryBarrier barrier;
-        barrier.setSrcAccessMask(m_src_access)
-                .setDstAccessMask(m_dst_access)
-                .setOldLayout(m_old_layout)
-                .setNewLayout(m_new_layout)
-                .setSrcQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
-                .setDstQueueFamilyIndex(VK_QUEUE_FAMILY_IGNORED)
-                .setImage(m_image)
-                .setSubresourceRange(m_range);
+    auto src_stage() const -> vk::PipelineStageFlags { return m_data.src_stage; }
+    auto dst_stage() const -> vk::PipelineStageFlags { return m_data.dst_stage; }
 
-        m_cmd.pipelineBarrier(
-            m_src_stage, m_dst_stage, vk::DependencyFlags{},
-            nullptr, nullptr, barrier
+    auto commit() const -> void
+    {
+        if (!m_data.cmd) return;
+        const vk::ImageMemoryBarrier barrier = build();
+        m_data.cmd->pipelineBarrier(
+            m_data.src_stage,
+            m_data.dst_stage,
+            m_data.options.dependency,
+            nullptr,
+            nullptr,
+            barrier
         );
     }
 
 private:
-    const vk::raii::CommandBuffer& m_cmd;
-    vk::Image m_image;
-    vk::ImageSubresourceRange m_range;
-    
-    vk::ImageLayout m_old_layout = vk::ImageLayout::eUndefined;
-    vk::ImageLayout m_new_layout = vk::ImageLayout::eUndefined;
-    vk::AccessFlags m_src_access;
-    vk::AccessFlags m_dst_access;
-    vk::PipelineStageFlags m_src_stage;
-    vk::PipelineStageFlags m_dst_stage;
+    ImageBarrierData m_data;
 };
 
-NAMESPACE_END
+class ImageBarrierFrom
+{
+public:
+    explicit ImageBarrierFrom(ImageBarrierData data) : m_data(data) {}
+
+    auto as(vk::AccessFlags access, vk::PipelineStageFlags stage) && -> ImageBarrierFrom
+    {
+        m_data.src_access = access;
+        m_data.src_stage = stage;
+        return std::move(*this);
+    }
+
+    auto to(vk::ImageLayout layout) && -> ImageBarrierTo
+    {
+        m_data.new_layout = layout;
+        return ImageBarrierTo(m_data);
+    }
+
+    auto to(vk::ImageLayout layout, vk::AccessFlags access, vk::PipelineStageFlags stage) && -> ImageBarrierTo
+    {
+        m_data.new_layout = layout;
+        m_data.dst_access = access;
+        m_data.dst_stage = stage;
+        return ImageBarrierTo(m_data);
+    }
+
+private:
+    ImageBarrierData m_data;
+};
+
+class ImageBarrierStart
+{
+public:
+    ImageBarrierStart(const vk::raii::CommandBuffer* cmd, vk::Image image)
+    {
+        m_data.cmd = cmd;
+        m_data.image = image;
+    }
+
+    auto with(ImageBarrierOptions options) && -> ImageBarrierStart
+    {
+        m_data.options = options;
+        return std::move(*this);
+    }
+
+    auto from(vk::ImageLayout layout) && -> ImageBarrierFrom
+    {
+        m_data.old_layout = layout;
+        return ImageBarrierFrom(m_data);
+    }
+
+    auto from(vk::ImageLayout layout, vk::AccessFlags access, vk::PipelineStageFlags stage) && -> ImageBarrierFrom
+    {
+        m_data.old_layout = layout;
+        m_data.src_access = access;
+        m_data.src_stage = stage;
+        return ImageBarrierFrom(m_data);
+    }
+
+private:
+    ImageBarrierData m_data;
+};
+
+EXPORT_END
 
 EXPORT(obsidian, image_barrier)
 
-ImageBarrierBuilder transition(const vk::raii::CommandBuffer& cmd, vk::Image image, vk::ImageAspectFlags aspect = vk::ImageAspectFlagBits::eColor, uint32_t mips = 1, uint32_t layers = 1)
+auto transition(const vk::raii::CommandBuffer& cmd, vk::Image image) -> ImageBarrierStart
 {
-    return ImageBarrierBuilder(cmd, image, aspect, mips, layers);
+    return ImageBarrierStart(&cmd, image);
+}
+
+auto create(vk::Image image) -> ImageBarrierStart
+{
+    return ImageBarrierStart(nullptr, image);
 }
 
 EXPORT_END

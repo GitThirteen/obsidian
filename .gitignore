@@ -872,10 +872,6 @@ paket-files/
 __pycache__/
 *.pyc
 
-# Cake - Uncomment if you are using it
-# tools/**
-# !tools/packages.config
-
 # Tabs Studio
 *.tss
 
@@ -1046,4 +1042,15 @@ dkms.conf
 
 # Obsidian-specific
 resources/shaders/compiled/**
+resources/meshes/*
+!resources/meshes/.gitkeep
+resources/textures/*
+!resources/textures/.gitkeep
+resources/scenes/*
+!resources/scenes/.gitkeep
+resources/raw/*
+!resources/raw/.gitkeep
 old_*
+tools/**
+!tools/packages.config
+TODO.md

@@ -9,7 +9,7 @@ using namespace obsidian;
 
 auto main(int argc, char* argv[]) -> int
 {
-    log::info("Preparing Obsidian Engine...");
+    log::info("Launching Obsidian Engine...");
 
     Mantle bridge;
     bridge.initialize().expect("Finished building Vulkan bridge.");

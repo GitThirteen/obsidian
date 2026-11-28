@@ -5,53 +5,98 @@ resizable: true
 dimensions:
   width: 1920
   height: 1080
-vsync: false # doesn't do anything yet
-fullscreen: false # doesn't do anything yet
-buffering: 3 # doesn't do anything yet
-icon: "assets/icon.png" # doesn't do anything yet
+vsync: false
+fullscreen: false
+buffering: 3
+icon: "resources/2d/icon.png"
 
 # List of scenes to be loaded at startup. The first scene will be the active scene.
 scenes:
+   - "bamboo_forest"
+   - "ocean_scene"
+   - "test"
    - "cg"
 
-# Render shards are defined here. A shard has the following structure:
-# - name: Unique identifier for the shard
-# - target: The render target (e.g., screen, texture)
-# - options: The shard setting configuration (e.g., default, transparent, wireframe)  
-# - clear_color: The color used to clear the screen at the start of the pass
+# Render strata (passes) are defined here. Each stratum runs one or more shards (pipelines):
+# - name: Unique identifier for the stratum
+# - target: The render target (e.g., screen, offscreen target name)
+# - options: The stratum setting configuration (e.g., default, transparent, additive, wireframe)
+# - clear_color: The color used to clear the target at the start of the pass
 # - attachments: List of attachments with their load/store operations and layouts
-# - layers: The layers to be rendered in this pass
-# - pipelines: The rendering pipelines to be used in this pass
-# If no shards are defined, a default shard will be created automatically.
-shards:
+# - layers: Optional layer filter for objects rendered in this stratum
+# - shards: The rendering shards (pipelines) executed in this stratum
+# If no strata are defined, a default stratum will be created automatically.
+strata:
+  - name: "depth_prepass"
+    enabled: true
+    target: "screen"
+    options: "default"
+    attachments:
+      - { type: "depth", load: "clear", store: "store", layout: "depth" }
+    shards: ["depth_prepass"]
+
+  - name: "shadows"
+    enabled: false
+    target: "shadow_map"
+    options: "default"
+    clear_color: [1.0, 1.0, 1.0, 1.0]
+    attachments:
+      - { type: "color", load: "clear", store: "store", layout: "color" }
+      - { type: "depth", load: "clear", store: "store", layout: "depth" }
+    shards: ["shadow_map", "vsm_shadows"]
+
+  - name: "raytracing"
+    enabled: true
+    target: "rt_buffer"
+    options: "default"
+    clear_color: [0.0, 0.0, 0.0, 1.0]
+    attachments:
+      - { type: "color", load: "clear", store: "store", layout: "color" }
+    shards: ["rt_shadows", "rt_reflections"]
+
   - name: "main"
     target: "screen"
     options: "default"
     clear_color: [1.0, 1.0, 1.0, 1.0]
     attachments:
-      - type: "color"
-        load: "clear"
-        store: "store"
-        layout: "color"
-      - type: "depth"
-        load: "clear"
-        store: "dont_care"
-        layout: "depth"
-    pipelines: ["base", "skybox", "rain_draw"]
+      - { type: "color", load: "clear", store: "store", layout: "color" }
+      - { type: "depth", load: "clear", store: "store", layout: "depth" }
+    shards: ["water", "ggx", "toon", "blinn_phong", "gouraud", "cotangent_normal", "object_normal", "tangent_normal", "parallax", "parallax_occlusion", "skybox", "shadow_volumes", "planar_shadows"]
+
+  - name: "atmosphere"
+    enabled: true
+    target: "screen"
+    options: "transparent"
+    clear_color: [0.0, 0.0, 0.0, 0.0]
+    attachments:
+      - { type: "color", load: "load", store: "store", layout: "color" }
+    shards: ["volumetric_fog", "froxel_fog"]
 
   - name: "postprocess"
+    enabled: false
     target: "screen"
-    options: "additive"
-    clear_color: [1.0, 1.0, 1.0, 1.0]
+    options: "transparent"
+    clear_color: [0.0, 0.0, 0.0, 1.0]
     attachments:
-      - type: "color"
-        load: "load"
-        store: "store"
-        layout: "color"
-    pipelines: ["lensflare"]
+      - { type: "color", load: "load", store: "store", layout: "color" }
+    shards: ["ssao", "ssr", "volumetric_fog", "god_rays", "bloom", "lensflare", "taa", "aces_tonemap", "fxaa", "vignette"]
 
-# Define the order in which shards are rendered.
-# If not specified, shards will be rendered in the order they are defined.
+  - name: "smaa"
+    enabled: false
+    target: "screen"
+    options: "transparent"
+    clear_color: [0.0, 0.0, 0.0, 1.0]
+    attachments:
+      - { type: "color", load: "load", store: "store", layout: "color" }
+    shards: ["smaa_edge", "smaa_weights", "smaa_blend"]
+
+# Define the order in which strata are rendered.
+# If not specified, strata will be rendered in the order they are defined.
 order:
+  - "depth_prepass"
+  - "shadows"
+  - "raytracing"
   - "main"
+  - "atmosphere"
   - "postprocess"
+  - "smaa"

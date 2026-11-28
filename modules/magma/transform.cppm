@@ -34,9 +34,9 @@ struct Transform
         res[0][1] *= scale.y(); res[1][1] *= scale.y(); res[2][1] *= scale.y();
         res[0][2] *= scale.z(); res[1][2] *= scale.z(); res[2][2] *= scale.z();
 
-        res[0][3] = position.x();
-        res[1][3] = position.y();
-        res[2][3] = position.z();
+        res[3][0] = position.x();
+        res[3][1] = position.y();
+        res[3][2] = position.z();
 
         return res;
     }
@@ -46,14 +46,14 @@ struct Transform
         Matrix4x4 r_inv = rotation.inverse().to_matrix4x4();
 
         Vector<float, 3> inv_pos(
-            -(r_inv[0][0] * position.x() + r_inv[0][1] * position.y() + r_inv[0][2] * position.z()),
-            -(r_inv[1][0] * position.x() + r_inv[1][1] * position.y() + r_inv[1][2] * position.z()),
-            -(r_inv[2][0] * position.x() + r_inv[2][1] * position.y() + r_inv[2][2] * position.z())
+            -(r_inv[0][0] * position.x() + r_inv[1][0] * position.y() + r_inv[2][0] * position.z()),
+            -(r_inv[0][1] * position.x() + r_inv[1][1] * position.y() + r_inv[2][1] * position.z()),
+            -(r_inv[0][2] * position.x() + r_inv[1][2] * position.y() + r_inv[2][2] * position.z())
         );
 
-        r_inv[0][3] = inv_pos.x();
-        r_inv[1][3] = inv_pos.y();
-        r_inv[2][3] = inv_pos.z();
+        r_inv[3][0] = inv_pos.x();
+        r_inv[3][1] = inv_pos.y();
+        r_inv[3][2] = inv_pos.z();
 
         return r_inv;
     }

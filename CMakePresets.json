@@ -28,6 +28,23 @@
       }
     },
     {
+      "name": "windows-gcc",
+      "inherits": "base",
+      "displayName": "Windows (GCC 15+ + Ninja)",
+      "description": "Requires GCC 15+ (e.g. MSYS2 UCRT64 or WinLibs) on PATH for C++23 import std; support.",
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_CXX_COMPILER": "g++",
+        "CMAKE_C_COMPILER": "gcc",
+        "CMAKE_BUILD_TYPE": "Release"
+      },
+      "condition": {
+        "type": "equals",
+        "lhs": "${hostSystemName}",
+        "rhs": "Windows"
+      }
+    },
+    {
       "name": "linux",
       "inherits": "base",
       "displayName": "Linux (Clang 20 + libc++ + Ninja)",
@@ -68,6 +85,7 @@
   ],
   "buildPresets": [
     { "name": "windows", "configurePreset": "windows" },
+    { "name": "windows-gcc", "configurePreset": "windows-gcc" },
     { "name": "linux", "configurePreset": "linux" },
     { "name": "macos", "configurePreset": "macos" }
   ]

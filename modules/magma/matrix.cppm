@@ -215,17 +215,92 @@ struct Matrix3x3
         columns[2] = Vector<float, 3>(0.0f, 0.0f, 1.0f);
     }
 
+    constexpr Matrix3x3(const Vector<float, 3>& c0, const Vector<float, 3>& c1, const Vector<float, 3>& c2)
+    {
+        columns[0] = c0;
+        columns[1] = c1;
+        columns[2] = c2;
+    }
+
+    static constexpr auto identity() -> Matrix3x3 { return Matrix3x3(); }
+
+    static constexpr auto zero() -> Matrix3x3
+    {
+        return Matrix3x3(
+            Vector<float, 3>(0.0f, 0.0f, 0.0f),
+            Vector<float, 3>(0.0f, 0.0f, 0.0f),
+            Vector<float, 3>(0.0f, 0.0f, 0.0f)
+        );
+    }
+
+    static constexpr auto diagonal(float x, float y, float z) -> Matrix3x3
+    {
+        return Matrix3x3(
+            Vector<float, 3>(x, 0.0f, 0.0f),
+            Vector<float, 3>(0.0f, y, 0.0f),
+            Vector<float, 3>(0.0f, 0.0f, z)
+        );
+    }
+
     constexpr auto operator[](size_t i) -> Vector<float, 3>& { return columns[i]; }
     constexpr auto operator[](size_t i) const -> const Vector<float, 3>& { return columns[i]; }
 
     constexpr auto transpose() const -> Matrix3x3
     {
-        Matrix3x3 result;
-        result[0] = Vector<float, 3>(columns[0].x(), columns[1].x(), columns[2].x());
-        result[1] = Vector<float, 3>(columns[0].y(), columns[1].y(), columns[2].y());
-        result[2] = Vector<float, 3>(columns[0].z(), columns[1].z(), columns[2].z());
-        
-        return result;
+        return Matrix3x3(
+            Vector<float, 3>(columns[0].x(), columns[1].x(), columns[2].x()),
+            Vector<float, 3>(columns[0].y(), columns[1].y(), columns[2].y()),
+            Vector<float, 3>(columns[0].z(), columns[1].z(), columns[2].z())
+        );
+    }
+
+    constexpr auto inverse() const -> Matrix3x3
+    {
+        const float c00 = columns[1].y() * columns[2].z() - columns[2].y() * columns[1].z();
+        const float c01 = -(columns[1].x() * columns[2].z() - columns[2].x() * columns[1].z());
+        const float c02 = columns[1].x() * columns[2].y() - columns[2].x() * columns[1].y();
+
+        const float det = columns[0].x() * c00 + columns[0].y() * c01 + columns[0].z() * c02;
+        if (det > -1e-8f && det < 1e-8f) return zero();
+
+        const float inv_det = 1.0f / det;
+        const float c10 = -(columns[0].y() * columns[2].z() - columns[2].y() * columns[0].z());
+        const float c11 = columns[0].x() * columns[2].z() - columns[2].x() * columns[0].z();
+        const float c12 = -(columns[0].x() * columns[2].y() - columns[2].x() * columns[0].y());
+
+        const float c20 = columns[0].y() * columns[1].z() - columns[1].y() * columns[0].z();
+        const float c21 = -(columns[0].x() * columns[1].z() - columns[1].x() * columns[0].z());
+        const float c22 = columns[0].x() * columns[1].y() - columns[1].x() * columns[0].y();
+
+        return Matrix3x3(
+            Vector<float, 3>(c00 * inv_det, c10 * inv_det, c20 * inv_det),
+            Vector<float, 3>(c01 * inv_det, c11 * inv_det, c21 * inv_det),
+            Vector<float, 3>(c02 * inv_det, c12 * inv_det, c22 * inv_det)
+        );
+    }
+
+    friend constexpr auto operator*(const Matrix3x3& a, const Matrix3x3& b) -> Matrix3x3
+    {
+        Matrix3x3 res;
+        for (size_t c = 0; c < 3; ++c)
+        {
+            for (size_t r = 0; r < 3; ++r)
+            {
+                res[c][r] = a[0][r] * b[c][0] +
+                            a[1][r] * b[c][1] +
+                            a[2][r] * b[c][2];
+            }
+        }
+        return res;
+    }
+
+    friend constexpr auto operator*(const Matrix3x3& m, const Vector<float, 3>& v) -> Vector<float, 3>
+    {
+        return Vector<float, 3>(
+            m[0].x() * v.x() + m[1].x() * v.y() + m[2].x() * v.z(),
+            m[0].y() * v.x() + m[1].y() * v.y() + m[2].y() * v.z(),
+            m[0].z() * v.x() + m[1].z() * v.y() + m[2].z() * v.z()
+        );
     }
 };
 
