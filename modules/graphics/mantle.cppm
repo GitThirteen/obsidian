@@ -62,26 +62,95 @@ private:
         std::string app_name = Config::get<std::string>("title").unwrap_or("Obsidian Engine");
         vk::ApplicationInfo app_info(app_name.c_str(), 1, "Obsidian", 1, VK_API_VERSION_1_4);
 
-        std::vector<const char*> layers = { "VK_LAYER_KHRONOS_validation" };
-        std::vector<const char*> extensions = {
-            VK_KHR_SURFACE_EXTENSION_NAME,
-            VK_EXT_DEBUG_UTILS_EXTENSION_NAME
+        // Validation is opt-in via config ("validation", "validation_sync"); it defaults to on in
+        // debug builds only. A missing layer (no Vulkan SDK installed) degrades to a warning
+        // instead of failing instance creation.
+#ifdef NDEBUG
+        constexpr bool default_validation = false;
+#else
+        constexpr bool default_validation = true;
+#endif
+        const bool want_validation = Config::get<bool>("validation").unwrap_or(default_validation);
+        const bool want_sync_validation = Config::get<bool>("validation_sync").unwrap_or(false);
+
+        constexpr const char* validation_layer = "VK_LAYER_KHRONOS_validation";
+        auto has_layer = [&](std::string_view name) {
+            for (const auto& lp : context->enumerateInstanceLayerProperties())
+            {
+                if (std::string_view(lp.layerName.data()) == name) return true;
+            }
+            return false;
         };
+        auto has_extension = [&](std::string_view name, const char* layer = nullptr) {
+            const auto props = layer
+                ? context->enumerateInstanceExtensionProperties(std::string(layer))
+                : context->enumerateInstanceExtensionProperties();
+            for (const auto& ep : props)
+            {
+                if (std::string_view(ep.extensionName.data()) == name) return true;
+            }
+            return false;
+        };
+
+        std::vector<const char*> layers;
+        std::vector<const char*> extensions = { VK_KHR_SURFACE_EXTENSION_NAME };
 
 #ifdef _WIN32
         extensions.push_back("VK_KHR_win32_surface");
 #endif
 
+        bool validation_enabled = false;
+        if (want_validation)
+        {
+            if (has_layer(validation_layer))
+            {
+                layers.push_back(validation_layer);
+                validation_enabled = true;
+            }
+            else
+            {
+                log::warn("Validation requested but '{}' is not installed; continuing without it.", validation_layer);
+            }
+        }
+
+        const bool debug_utils_enabled = validation_enabled && has_extension(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+        if (debug_utils_enabled) extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
+
+        // Synchronization validation (VK_EXT_layer_settings, exposed by the validation layer itself)
+        const vk::Bool32 sync_on = VK_TRUE;
+        const vk::LayerSettingEXT sync_setting(validation_layer, "validate_sync", vk::LayerSettingTypeEXT::eBool32, 1, &sync_on);
+        vk::LayerSettingsCreateInfoEXT layer_settings{};
+        bool sync_enabled = false;
+        if (validation_enabled && want_sync_validation)
+        {
+            if (has_extension(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME, validation_layer))
+            {
+                extensions.push_back(VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
+                layer_settings.setSettings(sync_setting);
+                sync_enabled = true;
+            }
+            else
+            {
+                log::warn("Sync validation requested but the validation layer lacks {}.", VK_EXT_LAYER_SETTINGS_EXTENSION_NAME);
+            }
+        }
+
         vk::InstanceCreateInfo instance_info({}, &app_info, layers, extensions);
+        if (sync_enabled) instance_info.setPNext(&layer_settings);
         instance = std::make_unique<vk::raii::Instance>(*context, instance_info);
 
-        vk::DebugUtilsMessengerCreateInfoEXT debug_info(
-            {},
-            vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning | vk::DebugUtilsMessageSeverityFlagBitsEXT::eError,
-            vk::DebugUtilsMessageTypeFlagBitsEXT::eValidation | vk::DebugUtilsMessageTypeFlagBitsEXT::ePerformance,
-            debug_callback
-        );
-        debug_messenger = std::make_unique<vk::raii::DebugUtilsMessengerEXT>(*instance, debug_info);
+        log::info("Vulkan validation: {}{}.", validation_enabled ? "ON" : "OFF", sync_enabled ? " (+ synchronization)" : "");
+
+        if (debug_utils_enabled)
+        {
+            vk::DebugUtilsMessengerCreateInfoEXT debug_info(
+                {},
+                vk::DebugUtilsMessageSeverityFlagBitsEXT::eWarning | vk::DebugUtilsMessageSeverityFlagBitsEXT::eError,
+                vk::DebugUtilsMessageTypeFlagBitsEXT::eValidation | vk::DebugUtilsMessageTypeFlagBitsEXT::ePerformance,
+                debug_callback
+            );
+            debug_messenger = std::make_unique<vk::raii::DebugUtilsMessengerEXT>(*instance, debug_info);
+        }
 
         vk::raii::PhysicalDevices physical_devices(*instance);
         physical_device = std::make_unique<vk::raii::PhysicalDevice>(std::move(physical_devices.front()));

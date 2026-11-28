@@ -8,11 +8,14 @@ dimensions:
 vsync: false
 fullscreen: false
 buffering: 3
+
+# Vulkan validation layer (requires Vulkan SDK, falls back to off if missing)
+validation: true
+validation_sync: false
 icon: "resources/2d/icon.png"
 
 # List of scenes to be loaded at startup. The first scene will be the active scene.
 scenes:
-   - "bamboo_forest"
    - "ocean_scene"
    - "test"
    - "cg"
