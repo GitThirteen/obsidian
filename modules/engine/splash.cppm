@@ -91,8 +91,8 @@ public:
             auto cmds = vk::raii::CommandBuffers(*mantle.device, alloc_info);
             m_cmd = std::move(cmds[0]);
 
+            // Render-finished semaphores are borrowed per swapchain image from the ResourceManager (see present())
             m_acquire_sem = vk::raii::Semaphore(*mantle.device, vk::SemaphoreCreateInfo{});
-            m_render_sem = vk::raii::Semaphore(*mantle.device, vk::SemaphoreCreateInfo{});
             m_fence = vk::raii::Fence(*mantle.device, vk::FenceCreateInfo{});
 
             load_logo();
@@ -181,18 +181,25 @@ public:
 
         m_cmd.end();
 
+        // One render-finished semaphore per swapchain image (shared with the main loop): the fence only proves
+        // the GPU work finished, not that the previous present consumed its wait, so a single reused semaphore
+        // could be re-signaled while a present still waits on it. Re-acquiring image N guarantees the present
+        // that waited on semaphore N has completed. Borrowing them also means the splash never destroys a
+        // semaphore that a pending present may still be waiting on.
+        const vk::Semaphore render_sem = *m_resources->render_finished_semaphore(image_index);
+
         const vk::PipelineStageFlags wait_stage = vk::PipelineStageFlagBits::eColorAttachmentOutput;
         vk::SubmitInfo submit{};
         submit.setWaitSemaphores(*m_acquire_sem);
         submit.setWaitDstStageMask(wait_stage);
         submit.setCommandBuffers(*m_cmd);
-        submit.setSignalSemaphores(*m_render_sem);
+        submit.setSignalSemaphores(render_sem);
 
         m_mantle->graphics_queue->submit(submit, *m_fence);
         (void)m_mantle->device->waitForFences(*m_fence, VK_TRUE, std::numeric_limits<uint64_t>::max());
 
         vk::PresentInfoKHR present_info{};
-        present_info.setWaitSemaphores(*m_render_sem);
+        present_info.setWaitSemaphores(render_sem);
         present_info.setSwapchains(*m_resources->swapchain());
         present_info.setImageIndices(image_index);
 
@@ -226,7 +233,6 @@ public:
         ImGui::DestroyContext();
 
         m_fence = nullptr;
-        m_render_sem = nullptr;
         m_acquire_sem = nullptr;
         m_cmd = nullptr;
         m_active = false;
@@ -240,7 +246,6 @@ private:
 
     vk::raii::CommandBuffer m_cmd = nullptr;
     vk::raii::Semaphore m_acquire_sem = nullptr;
-    vk::raii::Semaphore m_render_sem = nullptr;
     vk::raii::Fence m_fence = nullptr;
 
     AllocatedImage m_logo_image;

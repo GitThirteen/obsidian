@@ -824,12 +824,16 @@ private:
             if (stratum.is_swapchain_target && has_depth && resources.depth_image() &&
                 depth_layout != vk::ImageLayout::eDepthStencilAttachmentOptimal)
             {
+                // The depth image is shared by all frames in flight. Its first transition this frame
+                // (from eUndefined) must still wait for the previous frame's depth-test writes (WAW)
+                // and its depth reads in compute/fragment shaders (WAR), which may still be in flight.
                 const vk::AccessFlags src_access = (depth_layout == vk::ImageLayout::eDepthStencilReadOnlyOptimal)
                     ? vk::AccessFlagBits::eShaderRead
-                    : vk::AccessFlagBits::eNone;
+                    : vk::AccessFlagBits::eDepthStencilAttachmentWrite;
                 const vk::PipelineStageFlags src_stage = (depth_layout == vk::ImageLayout::eDepthStencilReadOnlyOptimal)
                     ? vk::PipelineStageFlagBits::eComputeShader | vk::PipelineStageFlagBits::eFragmentShader
-                    : vk::PipelineStageFlagBits::eTopOfPipe;
+                    : vk::PipelineStageFlagBits::eEarlyFragmentTests | vk::PipelineStageFlagBits::eLateFragmentTests |
+                      vk::PipelineStageFlagBits::eComputeShader | vk::PipelineStageFlagBits::eFragmentShader;
 
                 image_barrier::transition(cmd, resources.depth_image())
                     .with({ .aspect = vk::ImageAspectFlagBits::eDepth })
@@ -861,10 +865,13 @@ private:
 
                 if (offscreen->depth_image.image)
                 {
+                    // Offscreen depth is shared across frames in flight: wait for the previous frame's
+                    // depth-test writes before discarding (eUndefined) and re-clearing it.
                     image_barrier::transition(cmd, offscreen->depth_image.image)
                         .with({ .aspect = vk::ImageAspectFlagBits::eDepth })
                         .from(vk::ImageLayout::eUndefined)
-                        .as(vk::AccessFlagBits::eNone, vk::PipelineStageFlagBits::eTopOfPipe)
+                        .as(vk::AccessFlagBits::eDepthStencilAttachmentWrite,
+                            vk::PipelineStageFlagBits::eEarlyFragmentTests | vk::PipelineStageFlagBits::eLateFragmentTests)
                         .to(vk::ImageLayout::eDepthStencilAttachmentOptimal)
                         .as(vk::AccessFlagBits::eDepthStencilAttachmentRead | vk::AccessFlagBits::eDepthStencilAttachmentWrite,
                             vk::PipelineStageFlagBits::eEarlyFragmentTests | vk::PipelineStageFlagBits::eLateFragmentTests)

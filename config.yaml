@@ -19,6 +19,9 @@ scenes:
    - "ocean_scene"
    - "test"
    - "cg"
+   - "underground_garage"
+   - "liminal_dimensions"
+   - "subway_walking_stairs"
 
 # Render strata (passes) are defined here. Each stratum runs one or more shards (pipelines):
 # - name: Unique identifier for the stratum
