@@ -162,3 +162,9 @@ add_custom_command(TARGET Obsidian POST_BUILD
     "${CMAKE_SOURCE_DIR}/resources"
     "$<TARGET_FILE_DIR:Obsidian>/resources"
 )
+
+# Optional local test suite (only built when tests/ is present)
+if(EXISTS "${CMAKE_SOURCE_DIR}/tests/CMakeLists.txt")
+    enable_testing()
+    add_subdirectory(tests)
+endif()

@@ -1054,3 +1054,4 @@ old_*
 tools/**
 !tools/packages.config
 TODO.md
+tests/

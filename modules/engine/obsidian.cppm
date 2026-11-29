@@ -597,9 +597,11 @@ private:
         const vk::ImageView swapchain_view = *resources.swapchain_image_views()[image_index];
         const vk::Extent2D extent = resources.swapchain_extent();
 
+        // srcStage must match the acquire semaphore's wait stage (eColorAttachmentOutput) so the
+        // layout transition is ordered after the presentation engine releases the image.
         image_barrier::transition(cmd, swapchain_image)
             .from(vk::ImageLayout::eUndefined)
-            .as(vk::AccessFlagBits::eNone, vk::PipelineStageFlagBits::eTopOfPipe)
+            .as(vk::AccessFlagBits::eNone, vk::PipelineStageFlagBits::eColorAttachmentOutput)
             .to(vk::ImageLayout::eColorAttachmentOptimal)
             .as(vk::AccessFlagBits::eColorAttachmentWrite, vk::PipelineStageFlagBits::eColorAttachmentOutput)
             .commit();

@@ -153,7 +153,8 @@ public:
         m_cmd.begin(vk::CommandBufferBeginInfo{ vk::CommandBufferUsageFlagBits::eOneTimeSubmit });
 
         image_barrier::transition(m_cmd, swapchain_image)
-            .from(vk::ImageLayout::eUndefined, vk::AccessFlagBits::eNone, vk::PipelineStageFlagBits::eTopOfPipe)
+            // srcStage matches the acquire semaphore's wait stage so the transition waits for the image
+            .from(vk::ImageLayout::eUndefined, vk::AccessFlagBits::eNone, vk::PipelineStageFlagBits::eColorAttachmentOutput)
             .to(vk::ImageLayout::eColorAttachmentOptimal, vk::AccessFlagBits::eColorAttachmentWrite, vk::PipelineStageFlagBits::eColorAttachmentOutput)
             .commit();
 
